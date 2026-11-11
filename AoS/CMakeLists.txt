@@ -1,7 +1,11 @@
 cmake_minimum_required(VERSION 3.30)
-project(kip_parallel_cuda)
+project(kip_parallel_cuda LANGUAGES CXX CUDA)
 
 set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CUDA_STANDARD 17)
+set(CMAKE_CUDA_STANDARD_REQUIRED ON)
+set(CMAKE_CUDA_ARCHITECTURES 86)
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "MSVC" AND USE_ASAN)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
@@ -29,6 +33,9 @@ add_library(kip_parallel_cuda_AoS_lib
         src/kernel/KernelFactory.cpp
         src/kernel/KernelFactory.h
 )
+set_target_properties(kip_parallel_cuda_AoS_lib PROPERTIES
+        CUDA_ARCHITECTURES 86
+        CUDA_SEPARABLE_COMPILATION ON)
 
 add_executable(kip_parallel_cuda_AoS_main
         src/expt/main.cpp

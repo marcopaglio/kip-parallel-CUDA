@@ -39,3 +39,12 @@ cmake-build-*/
 *.exe
 *.out
 *.app
+
+
+### CUDA ###
+*.i
+*.ii
+*.gpu
+*.ptx
+*.cubin
+*.fatbin
