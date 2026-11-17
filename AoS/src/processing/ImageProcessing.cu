@@ -68,18 +68,8 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     const size_t outputSize = outputWidth * outputHeight;
     const size_t kernelSize = order * order;
 
-    std::vector<Pixel> flattenedData;
-    flattenedData.reserve(inputSize);
-    for (const auto& row : originalData) {
-        flattenedData.insert(
-            flattenedData.end(),
-            row.begin(),
-            row.end()
-        );
-    }
-
     // Output host
-    std::vector pixels(outputHeight, std::vector<Pixel>(outputWidth));
+    std::vector<Pixel> pixels(outputWidth * outputHeight);
 
     // Device pointers
     Pixel *d_originalData = nullptr;
@@ -92,7 +82,7 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     checkCuda(cudaMalloc(&d_kernelWeights, kernelSize * sizeof(float)));
 
     // Copy inputs from host to device
-    checkCuda(cudaMemcpy(d_originalData, flattenedData.data(),
+    checkCuda(cudaMemcpy(d_originalData, originalData.data(),
             inputSize * sizeof(Pixel),
             cudaMemcpyHostToDevice));
     checkCuda(cudaMemcpy(d_kernelWeights, kernelWeights.data(),
@@ -116,16 +106,9 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     checkCuda(cudaDeviceSynchronize());
 
     // Copy output from device to host
-    std::vector<Pixel> flattenedPixels(outputSize);
-    checkCuda(cudaMemcpy(flattenedPixels.data(), d_pixels,
+    checkCuda(cudaMemcpy(pixels.data(), d_pixels,
             outputSize * sizeof(Pixel),
             cudaMemcpyDeviceToHost));
-
-    for (unsigned int y = 0; y < outputHeight; ++y) {
-        for (unsigned int x = 0; x < outputWidth; ++x) {
-            pixels[y][x] = flattenedPixels[y * outputWidth + x];
-        }
-    }
 
     // Free device memories
     checkCuda(cudaFree(d_originalData));
@@ -144,49 +127,49 @@ std::unique_ptr<Image> ImageProcessing::extendEdge(const Image &image, const uns
     const unsigned int extendedHeight = height + 2 * padding;
     const unsigned int extendedWidth = width + 2 * padding;
 
-    std::vector pixels(extendedHeight, std::vector<Pixel>(extendedWidth));
+    std::vector<Pixel> pixels(extendedWidth * extendedHeight);
     // copy image main data
     for (unsigned int j = 0; j < height; j++) {
         for (unsigned int i = 0; i < width; i++) {
-            pixels[j + padding][i + padding] = originalData[j][i];
+            pixels[(j + padding) * extendedWidth + (i + padding)] = originalData[j * width + i];
         }
     }
 
     // fill left internal new columns
     for (unsigned int j = 0; j < height; j++) {
         for (unsigned int i = 0; i < padding; i++) {
-            pixels[j + padding][i] = originalData[j][0];
+            pixels[(j + padding) * extendedWidth + i] = originalData[j * width];
         }
     }
 
     // fill right internal new columns
     for (unsigned int j = 0; j < height; j++) {
         for (unsigned int i = 0; i < padding; i++) {
-            pixels[j + padding][padding + width + i] = originalData[j][width - 1];
+            pixels[(j + padding) * extendedWidth + (padding + width + i)] = originalData[j * width + (width - 1)];
         }
     }
 
     // fill top internal new rows
     for (unsigned int j = 0; j < padding; j++) {
         for (unsigned int i = 0; i < width; i++) {
-            pixels[j][padding + i] = originalData[0][i];
+            pixels[j * extendedWidth + (padding + i)] = originalData[i];
         }
     }
 
     // fill bottom internal new rows
     for (unsigned int j = 0; j < padding; j++) {
         for (unsigned int i = 0; i < width; i++) {
-            pixels[padding + height + j][padding + i] = originalData[height - 1][i];
+            pixels[(padding + height + j) * extendedWidth + (padding + i)] = originalData[(height - 1) * width + i];
         }
     }
 
     // fill corners
     for (unsigned int j = 0; j < padding; j++) {
         for (unsigned int i = 0; i < padding; i++) {
-            pixels[j][i] = originalData[0][0];                                                              // top-left
-            pixels[extendedHeight - 1 - j][i] = originalData[height - 1][0];                                // bottom-left
-            pixels[j][extendedWidth - 1 - i] = originalData[0][width - 1];                                  // top-right
-            pixels[extendedHeight - 1 - j][extendedWidth - 1 - i] = originalData[height - 1][width - 1];    // bottom-right
+            pixels[j * extendedWidth + i] = originalData[0];                                                                                // top-left
+            pixels[(extendedHeight - 1 - j) * extendedWidth + i] = originalData[(height - 1) * width];                                      // bottom-left
+            pixels[j * extendedWidth + (extendedWidth - 1 - i)] = originalData[width - 1];                                                  // top-right
+            pixels[(extendedHeight - 1 - j) * extendedWidth + (extendedWidth - 1 - i)] = originalData[(height - 1) * width + (width - 1)];  // bottom-right
         }
     }
 
