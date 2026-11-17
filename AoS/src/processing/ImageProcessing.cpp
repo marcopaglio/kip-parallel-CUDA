@@ -92,7 +92,7 @@ std::unique_ptr<Image> ImageProcessing::extendEdge(const Image &image, const uns
     // fill corners
     for (unsigned int j = 0; j < padding; j++) {
         for (unsigned int i = 0; i < padding; i++) {
-        pixels[j * extendedWidth + i] = originalData[0];                                                                                    // top-left
+            pixels[j * extendedWidth + i] = originalData[0];                                                                                    // top-left
             pixels[(extendedHeight - 1 - j) * extendedWidth + i] = originalData[(height - 1) * width];                                      // bottom-left
             pixels[j * extendedWidth + (extendedWidth - 1 - i)] = originalData[width - 1];                                                  // top-right
             pixels[(extendedHeight - 1 - j) * extendedWidth + (extendedWidth - 1 - i)] = originalData[(height - 1) * width + (width - 1)];  // bottom-right
