@@ -21,7 +21,7 @@ public:
      * @param data A 2D vector containing pixel information for the image. The outer vector corresponds
      *             to rows, and the inner vectors represent columns of pixels in the image.
      */
-    Image(unsigned int w, unsigned int h, const std::vector<std::vector<Pixel>>& data);
+    Image(unsigned int w, unsigned int h, const std::vector<Pixel>& data);
 
     /**
      * Default destructor.
@@ -48,7 +48,7 @@ public:
      * @return A 2D vector containing the image's pixel data. Each inner vector represents a row of
      *         pixels, while its elements correspond to the columns of the image.
      */
-    [[nodiscard]] std::vector<std::vector<Pixel>> getData() const;
+    [[nodiscard]] std::vector<Pixel> getData() const;
 
 private:
     /**
@@ -71,7 +71,7 @@ private:
      * Each outer vector represents a row of pixels, while each inner vector contains
      * the pixels for a specific column within that row.
      */
-    std::vector<std::vector<Pixel>> data;
+    std::vector<Pixel> data;
 };
 
 
