@@ -18,7 +18,7 @@ include_directories(
 )
 
 add_library(kip_parallel_cuda_AoS_lib
-        src/image/Pixel.cpp
+        src/image/Pixel.cu
         src/image/Pixel.h
         src/image/Image.cpp
         src/image/Image.h
@@ -28,7 +28,7 @@ add_library(kip_parallel_cuda_AoS_lib
         src/image/reader/ImageReader.h
         src/image/reader/STBImageReader.cpp
         src/image/reader/STBImageReader.h
-        src/processing/ImageProcessing.cpp
+        src/processing/ImageProcessing.cu
         src/processing/ImageProcessing.h
         src/kernel/KernelFactory.cpp
         src/kernel/KernelFactory.h

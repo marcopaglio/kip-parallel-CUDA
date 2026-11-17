@@ -2,6 +2,12 @@
 #define PIXEL_H
 #include <cstdint>
 
+#ifdef __CUDACC__
+    #define CUDA_HOST_DEVICE __host__ __device__
+#else
+    #define CUDA_HOST_DEVICE
+#endif
+
 
 /**
  * A class representing a single RGB pixel.
@@ -17,33 +23,33 @@ public:
      * @param g The green color component, represented as an 8-bit unsigned integer (range: 0-255).
      * @param b The blue color component, represented as an 8-bit unsigned integer (range: 0-255).
      */
-    explicit Pixel(uint8_t r=0, uint8_t g=0, uint8_t b=0);
+    CUDA_HOST_DEVICE explicit Pixel(uint8_t r=0, uint8_t g=0, uint8_t b=0);
 
     /**
      * Default destructor.
      */
-    ~Pixel();
+    CUDA_HOST_DEVICE ~Pixel();
 
     /**
      * Retrieves the red component of the pixel.
      *
      * @return The red color value of the pixel as an 8-bit unsigned integer.
      */
-    [[nodiscard]] uint8_t getR() const;
+    [[nodiscard]] CUDA_HOST_DEVICE uint8_t getR() const;
 
     /**
      * Retrieves the green color component of the Pixel object.
      *
      * @return The value of the green component as an unsigned 8-bit integer.
      */
-    [[nodiscard]] uint8_t getG() const;
+    [[nodiscard]] CUDA_HOST_DEVICE uint8_t getG() const;
 
     /**
      * Retrieves the blue color value of the Pixel.
      *
      * @return The blue component of the Pixel as an 8-bit unsigned integer.
      */
-    [[nodiscard]] uint8_t getB() const;
+    [[nodiscard]] CUDA_HOST_DEVICE uint8_t getB() const;
 
 private:
     /**
