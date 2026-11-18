@@ -8,7 +8,56 @@
 
 #define MIN_VALUE 0
 #define MAX_VALUE 255
-#define BLOCK_SIZE 16 // BLOCK_SIZE^2 must be multiple of WARP_SIZE = 32 and <= 1024; i.e. 8, 16, 24, 32
+
+#define BLOCK_SIZE_X 16
+#define BLOCK_SIZE_Y 16
+/*
+ * ============================================================
+ * CUDA BLOCK_SIZE
+ * GPU: NVIDIA GeForce RTX 3050 Laptop GPU
+ * SM count: 16
+ * Max threads per SM: 1536 (48 warps)
+ * Max threads per block: 1024
+ * Warp size: 32
+ * Max blocks per SM: 16
+ *
+ * Configurazioni testate:
+ * - BLOCK_SIZE_X * BLOCK_SIZE_Y deve essere multiplo di WARP_SIZE = 32 e <= di MAX_THREAD_PER_BLOCK = 1024
+ *
+ * BLOCK_SIZE    THREADS/BLOCK   BLOCKS/SM   WARPS/SM   OCCUPANCY
+ * ------------------------------------------------------------
+ * 8x4               32             16         16        33.33%
+ * 8x8               64             16         32        66.67%
+ * 16x8             128             12         48       100.00%
+ * 16x16            256              6         48       100.00%
+ * 32x16            512              3         48       100.00%
+ * 32x32           1024              1         32        66.67%
+ *
+ * RISULTATI
+ * ------------------------------------------------------------
+ *
+ * SoA (Structure of Arrays):
+ * - 8x4, 16x8, 16x16 e 32x16: prestazioni molto simili.
+ * - 8x8 e 32x32: risultati variabili in funzione delle dimensioni
+ *   dell'immagine e del kernel.
+ *
+ * CONFIGURAZIONE SCELTA
+ * ------------------------------------------------------------
+ * BLOCK_SIZE_X = 16
+ * BLOCK_SIZE_Y = 16
+ *
+ * Motivi della scelta:
+ * - 256 thread per block.
+ * - 6 block residenti per SM.
+ * - 48 warp residenti per SM.
+ * - Occupancy teorica del 100%.
+ * - Buon compromesso tra dimensione dei block e occupazione
+ *   degli SM.
+ * - Prestazioni tra le migliori osservate.
+ *
+ * ============================================================
+ */
+
 
 inline void checkCuda(const cudaError_t error) {
     if (error != cudaSuccess)
@@ -116,10 +165,10 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
                cudaMemcpyHostToDevice));
 
     // Kernel configuration
-    dim3 threadsPerBlock(BLOCK_SIZE, BLOCK_SIZE);
+    dim3 threadsPerBlock(BLOCK_SIZE_X, BLOCK_SIZE_Y);
     dim3 blocksPerGrid(
-        (outputWidth + BLOCK_SIZE - 1) / BLOCK_SIZE,
-        (outputHeight + BLOCK_SIZE - 1) / BLOCK_SIZE
+        (outputWidth + BLOCK_SIZE_X - 1) / BLOCK_SIZE_X,
+        (outputHeight + BLOCK_SIZE_Y - 1) / BLOCK_SIZE_Y
     );
 
     // Kernel launch
@@ -130,8 +179,8 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
         width, outputWidth, outputHeight, order
     );
 
-    checkCuda(cudaGetLastError());
-    checkCuda(cudaDeviceSynchronize());
+    checkCuda(cudaGetLastError());              // check launch errors
+    checkCuda(cudaDeviceSynchronize());    // synchronize and intercept kernel errors
 
     // Copy output from device to host
     checkCuda(cudaMemcpy(reds.data(), d_outputReds,
