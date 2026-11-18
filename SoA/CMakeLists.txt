@@ -26,7 +26,7 @@ add_library(kip_parallel_cuda_SoA_lib
         src/image/reader/ImageReader.h
         src/image/reader/STBImageReader.cpp
         src/image/reader/STBImageReader.h
-        src/processing/ImageProcessing.cpp
+        src/processing/ImageProcessing.cu
         src/processing/ImageProcessing.h
         src/kernel/KernelFactory.cpp
         src/kernel/KernelFactory.h
