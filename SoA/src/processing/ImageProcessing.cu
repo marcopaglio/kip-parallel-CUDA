@@ -73,9 +73,9 @@ __device__ uint8_t getChannelAsUint8(const float channel) {
 }
 
 __global__ void convolutionKernel(
-        const uint8_t* originalReds, const uint8_t* originalGreens, const uint8_t* originalBlues,
-        uint8_t* outputReds, uint8_t* outputGreens, uint8_t* outputBlues,
-        const float* kernelWeights,
+        const uint8_t* d_originalReds, const uint8_t* d_originalGreens, const uint8_t* d_originalBlues,
+        uint8_t* d_outputReds, uint8_t* d_outputGreens, uint8_t* d_outputBlues,
+        const float* d_kernelWeights,
         const unsigned int width, const unsigned int outputWidth, const unsigned int outputHeight, const unsigned int order) {
     // Pixel to thread
     const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
@@ -92,16 +92,16 @@ __global__ void convolutionKernel(
     for (unsigned int j = 0; j < order; j++) {
         for (unsigned int i = 0; i < order; i++) {
             const unsigned int pos = (y + j) * width + (x + i);
-            const float kernelWeight = kernelWeights[j * order + i];
-            channelRed += static_cast<float>(originalReds[pos]) * kernelWeight;
-            channelGreen += static_cast<float>(originalGreens[pos]) * kernelWeight;
-            channelBlue += static_cast<float>(originalBlues[pos]) * kernelWeight;
+            const float kernelWeight = d_kernelWeights[j * order + i];
+            channelRed += static_cast<float>(d_originalReds[pos]) * kernelWeight;
+            channelGreen += static_cast<float>(d_originalGreens[pos]) * kernelWeight;
+            channelBlue += static_cast<float>(d_originalBlues[pos]) * kernelWeight;
         }
     }
 
-    outputReds[y * outputWidth + x] = getChannelAsUint8(channelRed);
-    outputGreens[y * outputWidth + x] = getChannelAsUint8(channelGreen);
-    outputBlues[y * outputWidth + x] = getChannelAsUint8(channelBlue);
+    d_outputReds[y * outputWidth + x] = getChannelAsUint8(channelRed);
+    d_outputGreens[y * outputWidth + x] = getChannelAsUint8(channelGreen);
+    d_outputBlues[y * outputWidth + x] = getChannelAsUint8(channelBlue);
 }
 
 std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Kernel &kernel) {

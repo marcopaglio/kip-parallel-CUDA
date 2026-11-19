@@ -71,7 +71,7 @@ __host__ __device__ uint8_t getChannelAsUint8(const float channel) {
 }
 
 __global__ void convolutionKernel(
-        const Pixel* originalData, Pixel* pixels, const float* kernelWeights,
+        const Pixel* d_originalData, Pixel* d_pixels, const float* d_kernelWeights,
         const unsigned int width, const unsigned int outputWidth, const unsigned int outputHeight, const unsigned int order) {
     // Pixel to thread
     const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
@@ -86,15 +86,15 @@ __global__ void convolutionKernel(
 
     for (unsigned int j = 0; j < order; j++) {
         for (unsigned int i = 0; i < order; i++) {
-            Pixel originalPixel = originalData[(y + j) * width + (x + i)];
-            const float kernelWeight = kernelWeights[j * order + i];
+            Pixel originalPixel = d_originalData[(y + j) * width + (x + i)];
+            const float kernelWeight = d_kernelWeights[j * order + i];
             channelRed += static_cast<float>(originalPixel.getR()) * kernelWeight;
             channelGreen += static_cast<float>(originalPixel.getG()) * kernelWeight;
             channelBlue += static_cast<float>(originalPixel.getB()) * kernelWeight;
         }
     }
 
-    pixels[y * outputWidth + x] = Pixel(getChannelAsUint8(channelRed),
+    d_pixels[y * outputWidth + x] = Pixel(getChannelAsUint8(channelRed),
                          getChannelAsUint8(channelGreen), getChannelAsUint8(channelBlue));
 }
 
