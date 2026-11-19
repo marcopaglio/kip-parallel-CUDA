@@ -79,8 +79,8 @@ __device__ uint8_t getChannelAsUint8(const float channel) {
 }
 
 __global__ void convolutionKernel(
-        const uint8_t* originalReds, const uint8_t* originalGreens, const uint8_t* originalBlues,
-        uint8_t* outputReds, uint8_t* outputGreens, uint8_t* outputBlues,
+        const uint8_t* d_originalReds, const uint8_t* d_originalGreens, const uint8_t* d_originalBlues,
+        uint8_t* d_outputReds, uint8_t* d_outputGreens, uint8_t* d_outputBlues,
         const unsigned int width, const unsigned int height,
         const unsigned int outputWidth, const unsigned int outputHeight, const unsigned int order) {
     // shared memory
@@ -114,9 +114,9 @@ __global__ void convolutionKernel(
             const unsigned int srcY = baseY + destY;
 
             if (srcX < width && srcY < height) {
-                sharedRedTile[dest] = originalReds[srcY * width + srcX];
-                sharedGreenTile[dest] = originalGreens[srcY * width + srcX];
-                sharedBlueTile[dest] = originalBlues[srcY * width + srcX];
+                sharedRedTile[dest] = d_originalReds[srcY * width + srcX];
+                sharedGreenTile[dest] = d_originalGreens[srcY * width + srcX];
+                sharedBlueTile[dest] = d_originalBlues[srcY * width + srcX];
             } else {
                 sharedRedTile[dest] = 0;
                 sharedGreenTile[dest] = 0;
@@ -164,9 +164,9 @@ __global__ void convolutionKernel(
         const unsigned int outputX = x + p;
 
         if (outputX < outputWidth) {
-            outputReds[y * outputWidth + outputX] = getChannelAsUint8(channelReds[p]);
-            outputGreens[y * outputWidth + outputX] = getChannelAsUint8(channelGreens[p]);
-            outputBlues[y * outputWidth + outputX] = getChannelAsUint8(channelBlues[p]);
+            d_outputReds[y * outputWidth + outputX] = getChannelAsUint8(channelReds[p]);
+            d_outputGreens[y * outputWidth + outputX] = getChannelAsUint8(channelGreens[p]);
+            d_outputBlues[y * outputWidth + outputX] = getChannelAsUint8(channelBlues[p]);
         }
     }
 }
