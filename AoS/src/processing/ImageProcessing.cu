@@ -57,6 +57,11 @@
  * ============================================================
  */
 
+#define MAX_KERNEL_SIZE 25
+#define MAX_KERNEL_ELEMENTS (MAX_KERNEL_SIZE * MAX_KERNEL_SIZE)
+
+__device__ __constant__ float dc_kernelWeights[MAX_KERNEL_ELEMENTS];
+
 inline void checkCuda(const cudaError_t error) {
     if (error != cudaSuccess)
         throw std::runtime_error(cudaGetErrorString(error));
@@ -71,23 +76,60 @@ __host__ __device__ uint8_t getChannelAsUint8(const float channel) {
 }
 
 __global__ void convolutionKernel(
-        const Pixel* originalData, Pixel* pixels, const float* kernelWeights,
-        const unsigned int width, const unsigned int outputWidth, const unsigned int outputHeight, const unsigned int order) {
+        const Pixel* originalData, Pixel* pixels,
+        //const float* kernelWeights,
+        const unsigned int width, const unsigned int height,
+        const unsigned int outputWidth, const unsigned int outputHeight, const unsigned int order) {
+    // shared memory
+    extern __shared__ Pixel sharedTile[];
+
+    const unsigned int tileWidth = BLOCK_SIZE_X + order - 1;
+    const unsigned int tileHeight = BLOCK_SIZE_Y + order - 1;
+    const unsigned int tileElements = tileWidth * tileHeight;
+
+    const unsigned int tx = threadIdx.x;
+    const unsigned int ty = threadIdx.y;
+    const unsigned int baseX = blockIdx.x * BLOCK_SIZE_X;
+    const unsigned int baseY = blockIdx.y * BLOCK_SIZE_Y;
+
+    // Loading tile
+    const unsigned int threadId = ty * BLOCK_SIZE_X + tx;
+    const unsigned int threadCount = BLOCK_SIZE_X * BLOCK_SIZE_Y;
+    const unsigned int numBatches = (tileElements + threadCount - 1) / threadCount;
+
+    for (unsigned int batch = 0; batch < numBatches; batch++) {
+        const unsigned int dest = threadId + batch * threadCount;
+
+        if (dest < tileElements) {
+            const unsigned int destX = dest % tileWidth;
+            const unsigned int destY = dest / tileWidth;
+            const unsigned int srcX = baseX + destX;
+            const unsigned int srcY = baseY + destY;
+
+            if (srcX < width && srcY < height)
+                sharedTile[dest] = originalData[srcY * width + srcX];
+            else
+                sharedTile[dest] = Pixel{0, 0, 0};
+        }
+    }
+
+    __syncthreads();    // wait for loading
+
     // Pixel to thread
-    const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
-    const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
+    const unsigned int x = baseX + tx;
+    const unsigned int y = baseY + ty;
 
-    // Check inside the image
-    if (x >= outputWidth || y >= outputHeight) return;
+    if (x >= outputWidth || y >= outputHeight) return; // check inside the image
 
+    // Convolution
     float channelRed = 0;
     float channelGreen = 0;
     float channelBlue = 0;
 
     for (unsigned int j = 0; j < order; j++) {
         for (unsigned int i = 0; i < order; i++) {
-            Pixel originalPixel = originalData[(y + j) * width + (x + i)];
-            const float kernelWeight = kernelWeights[j * order + i];
+            Pixel originalPixel = sharedTile[(ty + j) * tileWidth + (tx + i)];
+            const float kernelWeight = dc_kernelWeights[j * order + i];
             channelRed += static_cast<float>(originalPixel.getR()) * kernelWeight;
             channelGreen += static_cast<float>(originalPixel.getG()) * kernelWeight;
             channelBlue += static_cast<float>(originalPixel.getB()) * kernelWeight;
@@ -120,20 +162,24 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     // Device pointers
     Pixel *d_originalData = nullptr;
     Pixel *d_pixels = nullptr;
-    float *d_kernelWeights = nullptr;
+    //float *d_kernelWeights = nullptr;
 
     // GPU Memory Allocation
     checkCuda(cudaMalloc(&d_originalData, inputSize * sizeof(Pixel)));
     checkCuda(cudaMalloc(&d_pixels, outputSize * sizeof(Pixel)));
-    checkCuda(cudaMalloc(&d_kernelWeights, kernelSize * sizeof(float)));
+    //checkCuda(cudaMalloc(&d_kernelWeights, kernelSize * sizeof(float)));
 
     // Copy inputs from host to device
     checkCuda(cudaMemcpy(d_originalData, originalData.data(),
             inputSize * sizeof(Pixel),
             cudaMemcpyHostToDevice));
+    /*
     checkCuda(cudaMemcpy(d_kernelWeights, kernelWeights.data(),
             kernelSize * sizeof(float),
             cudaMemcpyHostToDevice));
+    */
+    checkCuda(cudaMemcpyToSymbol(dc_kernelWeights, kernelWeights.data(),
+        kernelSize * sizeof(float)));
 
     // Kernel configuration
     dim3 threadsPerBlock(BLOCK_SIZE_X, BLOCK_SIZE_Y);
@@ -142,10 +188,16 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
         (outputHeight + BLOCK_SIZE_Y - 1) / BLOCK_SIZE_Y
     );
 
+    const unsigned int tileWidth = BLOCK_SIZE_X + order - 1;
+    const unsigned int tileHeight = BLOCK_SIZE_Y + order - 1;
+    const size_t sharedMemorySize = tileWidth * tileHeight * sizeof(Pixel);
+
     // Kernel launch
-    convolutionKernel<<<blocksPerGrid, threadsPerBlock>>>(
-        d_originalData, d_pixels, d_kernelWeights,
-        width, outputWidth, outputHeight, order
+    convolutionKernel<<<blocksPerGrid, threadsPerBlock, sharedMemorySize>>>(
+        d_originalData, d_pixels,
+        //d_kernelWeights,
+        width, height,
+        outputWidth, outputHeight, order
     );
 
     checkCuda(cudaGetLastError());              // check launch errors
@@ -159,7 +211,7 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     // Free device memories
     checkCuda(cudaFree(d_originalData));
     checkCuda(cudaFree(d_pixels));
-    checkCuda(cudaFree(d_kernelWeights));
+    //checkCuda(cudaFree(d_kernelWeights));
 
     return std::make_unique<Image>(outputWidth, outputHeight, pixels);
 }
