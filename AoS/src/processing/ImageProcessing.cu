@@ -76,8 +76,8 @@ __host__ __device__ uint8_t getChannelAsUint8(const float channel) {
 }
 
 __global__ void convolutionKernel(
-        const Pixel* originalData, Pixel* pixels,
-        //const float* kernelWeights,
+        const Pixel* d_originalData, Pixel* d_pixels,
+        //const float* d_kernelWeights,
         const unsigned int width, const unsigned int height,
         const unsigned int outputWidth, const unsigned int outputHeight, const unsigned int order) {
     // shared memory
@@ -107,7 +107,7 @@ __global__ void convolutionKernel(
             const unsigned int srcY = baseY + destY;
 
             if (srcX < width && srcY < height)
-                sharedTile[dest] = originalData[srcY * width + srcX];
+                sharedTile[dest] = d_originalData[srcY * width + srcX];
             else
                 sharedTile[dest] = Pixel{0, 0, 0};
         }
@@ -136,7 +136,7 @@ __global__ void convolutionKernel(
         }
     }
 
-    pixels[y * outputWidth + x] = Pixel(getChannelAsUint8(channelRed),
+    d_pixels[y * outputWidth + x] = Pixel(getChannelAsUint8(channelRed),
                          getChannelAsUint8(channelGreen), getChannelAsUint8(channelBlue));
 }
 
