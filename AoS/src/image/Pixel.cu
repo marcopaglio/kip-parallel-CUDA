@@ -1,6 +1,6 @@
 #include "Pixel.h"
 
-Pixel::Pixel(const uint8_t r, const uint8_t g, const uint8_t b): r(r), g(g), b(b) {}
+Pixel::Pixel(const uint8_t r, const uint8_t g, const uint8_t b): r(r), g(g), b(b), padding(0) {}
 
 Pixel::~Pixel() = default;
 

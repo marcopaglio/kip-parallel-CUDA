@@ -14,7 +14,7 @@
  *
  * This class is immutable once constructed.
  */
-class Pixel final {
+class alignas(4) Pixel final {
 public:
     /**
      * Constructs a Pixel object with the specified red, green, and blue color components.
@@ -58,7 +58,7 @@ private:
      * Each color component is stored as an 8-bit unsigned integer, allowing values
      * between 0 and 255 to represent the intensity of the respective color channel.
      */
-    uint8_t r, g, b;
+    uint8_t r, g, b, padding;
 };
 
 
