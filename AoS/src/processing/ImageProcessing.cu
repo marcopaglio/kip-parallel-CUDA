@@ -20,6 +20,8 @@
  * Max threads per block: 1024
  * Warp size: 32
  * Max blocks per SM: 16
+ * Register per SM: 65536
+ * Shared memory per SM: 102400
  *
  * Configurazioni testate:
  * - BLOCK_SIZE_X * BLOCK_SIZE_Y deve essere multiplo di WARP_SIZE = 32 e <= di MAX_THREAD_PER_BLOCK = 1024
