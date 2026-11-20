@@ -121,7 +121,7 @@ __global__ void convolutionKernel(
                 sharedRedTile[dest] = d_originalReds[srcY * width + srcX];
                 sharedGreenTile[dest] = d_originalGreens[srcY * width + srcX];
                 sharedBlueTile[dest] = d_originalBlues[srcY * width + srcX];
-            } else {
+            } else {    // not used if image is extended before convolution
                 sharedRedTile[dest] = 0;
                 sharedGreenTile[dest] = 0;
                 sharedBlueTile[dest] = 0;

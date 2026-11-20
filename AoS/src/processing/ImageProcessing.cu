@@ -113,7 +113,7 @@ __global__ void convolutionKernel(
 
             if (srcX < width && srcY < height)
                 sharedTile[dest] = d_originalData[srcY * width + srcX];
-            else
+            else    // not used if image is extended before convolution
                 sharedTile[dest] = Pixel{0, 0, 0};
         }
     }
