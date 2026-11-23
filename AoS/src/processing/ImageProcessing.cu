@@ -20,6 +20,10 @@
  * Max threads per block: 1024
  * Warp size: 32
  * Max blocks per SM: 16
+ * Register per SM: 65536
+ * Shared memory per SM: 102400
+ * Register per block: 65536
+ * Shared memory per block: 49152
  *
  * Configurazioni testate:
  * - BLOCK_SIZE_X * BLOCK_SIZE_Y deve essere multiplo di WARP_SIZE = 32 e <= di MAX_THREAD_PER_BLOCK = 1024
@@ -57,6 +61,8 @@
  * ============================================================
  */
 
+#define OUTPUTS_PER_THREAD 4
+
 #define MAX_KERNEL_SIZE 25
 #define MAX_KERNEL_ELEMENTS (MAX_KERNEL_SIZE * MAX_KERNEL_SIZE)
 
@@ -76,20 +82,19 @@ __host__ __device__ uint8_t getChannelAsUint8(const float channel) {
 }
 
 __global__ void convolutionKernel(
-        const Pixel* originalData, Pixel* pixels,
-        //const float* kernelWeights,
+        const Pixel* d_originalData, Pixel* d_pixels,
         const unsigned int width, const unsigned int height,
         const unsigned int outputWidth, const unsigned int outputHeight, const unsigned int order) {
     // shared memory
     extern __shared__ Pixel sharedTile[];
 
-    const unsigned int tileWidth = BLOCK_SIZE_X + order - 1;
+    const unsigned int tileWidth = BLOCK_SIZE_X * OUTPUTS_PER_THREAD + order - 1;
     const unsigned int tileHeight = BLOCK_SIZE_Y + order - 1;
     const unsigned int tileElements = tileWidth * tileHeight;
 
     const unsigned int tx = threadIdx.x;
     const unsigned int ty = threadIdx.y;
-    const unsigned int baseX = blockIdx.x * BLOCK_SIZE_X;
+    const unsigned int baseX = blockIdx.x * BLOCK_SIZE_X * OUTPUTS_PER_THREAD;
     const unsigned int baseY = blockIdx.y * BLOCK_SIZE_Y;
 
     // Loading tile
@@ -107,8 +112,8 @@ __global__ void convolutionKernel(
             const unsigned int srcY = baseY + destY;
 
             if (srcX < width && srcY < height)
-                sharedTile[dest] = originalData[srcY * width + srcX];
-            else
+                sharedTile[dest] = d_originalData[srcY * width + srcX];
+            else    // not used if image is extended before convolution
                 sharedTile[dest] = Pixel{0, 0, 0};
         }
     }
@@ -116,28 +121,41 @@ __global__ void convolutionKernel(
     __syncthreads();    // wait for loading
 
     // Pixel to thread
-    const unsigned int x = baseX + tx;
+    const unsigned int x = baseX + tx * OUTPUTS_PER_THREAD;
     const unsigned int y = baseY + ty;
 
     if (x >= outputWidth || y >= outputHeight) return; // check inside the image
 
     // Convolution
-    float channelRed = 0;
-    float channelGreen = 0;
-    float channelBlue = 0;
+    float channelReds[OUTPUTS_PER_THREAD] = {0.0f};
+    float channelGreens[OUTPUTS_PER_THREAD] = {0.0f};
+    float channelBlues[OUTPUTS_PER_THREAD] = {0.0f};
 
     for (unsigned int j = 0; j < order; j++) {
-        for (unsigned int i = 0; i < order; i++) {
-            Pixel originalPixel = sharedTile[(ty + j) * tileWidth + (tx + i)];
-            const float kernelWeight = dc_kernelWeights[j * order + i];
-            channelRed += static_cast<float>(originalPixel.getR()) * kernelWeight;
-            channelGreen += static_cast<float>(originalPixel.getG()) * kernelWeight;
-            channelBlue += static_cast<float>(originalPixel.getB()) * kernelWeight;
+        const unsigned int rowOffset = (ty + j) * tileWidth + tx * OUTPUTS_PER_THREAD;
+
+        for (unsigned int i = 0; i < order + OUTPUTS_PER_THREAD; i++) {
+            Pixel originalPixel = sharedTile[rowOffset + i];
+
+            for (unsigned int p = 0; p < OUTPUTS_PER_THREAD; p++) {
+                if (i >= p && i < p + order) {
+                    const float kernelWeight = dc_kernelWeights[j * order + i - p];
+
+                    channelReds[p] += static_cast<float>(originalPixel.getR()) * kernelWeight;
+                    channelGreens[p] += static_cast<float>(originalPixel.getG()) * kernelWeight;
+                    channelBlues[p] += static_cast<float>(originalPixel.getB()) * kernelWeight;
+                }
+            }
         }
     }
 
-    pixels[y * outputWidth + x] = Pixel(getChannelAsUint8(channelRed),
-                         getChannelAsUint8(channelGreen), getChannelAsUint8(channelBlue));
+    for (unsigned int p = 0; p < OUTPUTS_PER_THREAD; p++) {
+        const unsigned int outputX = x + p;
+
+        if (outputX < outputWidth)
+            d_pixels[y * outputWidth + outputX] = Pixel(getChannelAsUint8(channelReds[p]),
+                getChannelAsUint8(channelGreens[p]), getChannelAsUint8(channelBlues[p]));
+    }
 }
 
 std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Kernel &kernel) {
@@ -162,40 +180,33 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     // Device pointers
     Pixel *d_originalData = nullptr;
     Pixel *d_pixels = nullptr;
-    //float *d_kernelWeights = nullptr;
 
     // GPU Memory Allocation
     checkCuda(cudaMalloc(&d_originalData, inputSize * sizeof(Pixel)));
     checkCuda(cudaMalloc(&d_pixels, outputSize * sizeof(Pixel)));
-    //checkCuda(cudaMalloc(&d_kernelWeights, kernelSize * sizeof(float)));
 
     // Copy inputs from host to device
     checkCuda(cudaMemcpy(d_originalData, originalData.data(),
             inputSize * sizeof(Pixel),
             cudaMemcpyHostToDevice));
-    /*
-    checkCuda(cudaMemcpy(d_kernelWeights, kernelWeights.data(),
-            kernelSize * sizeof(float),
-            cudaMemcpyHostToDevice));
-    */
+
     checkCuda(cudaMemcpyToSymbol(dc_kernelWeights, kernelWeights.data(),
         kernelSize * sizeof(float)));
 
     // Kernel configuration
     dim3 threadsPerBlock(BLOCK_SIZE_X, BLOCK_SIZE_Y);
     dim3 blocksPerGrid(
-        (outputWidth + BLOCK_SIZE_X - 1) / BLOCK_SIZE_X,
+        (outputWidth + BLOCK_SIZE_X * OUTPUTS_PER_THREAD - 1) / (BLOCK_SIZE_X * OUTPUTS_PER_THREAD),
         (outputHeight + BLOCK_SIZE_Y - 1) / BLOCK_SIZE_Y
     );
 
-    const unsigned int tileWidth = BLOCK_SIZE_X + order - 1;
+    const unsigned int tileWidth = BLOCK_SIZE_X * OUTPUTS_PER_THREAD + order - 1;
     const unsigned int tileHeight = BLOCK_SIZE_Y + order - 1;
     const size_t sharedMemorySize = tileWidth * tileHeight * sizeof(Pixel);
 
     // Kernel launch
     convolutionKernel<<<blocksPerGrid, threadsPerBlock, sharedMemorySize>>>(
         d_originalData, d_pixels,
-        //d_kernelWeights,
         width, height,
         outputWidth, outputHeight, order
     );
@@ -211,7 +222,6 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     // Free device memories
     checkCuda(cudaFree(d_originalData));
     checkCuda(cudaFree(d_pixels));
-    //checkCuda(cudaFree(d_kernelWeights));
 
     return std::make_unique<Image>(outputWidth, outputHeight, pixels);
 }
