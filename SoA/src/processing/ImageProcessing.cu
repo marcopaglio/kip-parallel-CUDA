@@ -252,17 +252,6 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     checkCuda(cudaMemcpy(d_originalBlues, originalBlues.data(),
                inputSize * sizeof(uint8_t),
                cudaMemcpyHostToDevice));
-    /*
-    checkCuda(cudaMemcpyAsync(d_originalReds, originalReds.data(),
-               inputSize * sizeof(uint8_t),
-               cudaMemcpyHostToDevice, stream));
-    checkCuda(cudaMemcpyAsync(d_originalGreens, originalGreens.data(),
-               inputSize * sizeof(uint8_t),
-               cudaMemcpyHostToDevice, stream));
-    checkCuda(cudaMemcpyAsync(d_originalBlues, originalBlues.data(),
-               inputSize * sizeof(uint8_t),
-               cudaMemcpyHostToDevice, stream));
-    */
 
     // Kernel configuration
     dim3 threadsPerBlock(BLOCK_SIZE_X, BLOCK_SIZE_Y);
@@ -296,23 +285,6 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     checkCuda(cudaMemcpy(blues.data(), d_outputBlues,
                outputSize * sizeof(uint8_t),
                cudaMemcpyDeviceToHost));
-    /*
-    checkCuda(cudaMemcpyAsync(reds.data(), d_outputReds,
-        outputSize * sizeof(uint8_t),
-        cudaMemcpyDeviceToHost, stream));
-    checkCuda(cudaMemcpyAsync(greens.data(), d_outputGreens,
-            outputSize * sizeof(uint8_t),
-            cudaMemcpyDeviceToHost, stream));
-    checkCuda(cudaMemcpyAsync(blues.data(), d_outputBlues,
-        outputSize * sizeof(uint8_t),
-        cudaMemcpyDeviceToHost, stream));
-
-    // Wait for all operations
-    checkCuda(cudaStreamSynchronize(stream));
-
-    // Destroy stream
-    checkCuda(cudaStreamDestroy(stream));
-    */
 
     // Unregister from pinned memory
     checkCuda(cudaHostUnregister(originalReds.data()));
