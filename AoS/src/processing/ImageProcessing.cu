@@ -165,7 +165,7 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
 
     const unsigned int width = image.getWidth();
     const unsigned int height = image.getHeight();
-    const auto originalData = image.getData();
+    auto originalData = image.getData();
 
     const unsigned int outputHeight = image.getHeight() - (order - 1);
     const unsigned int outputWidth = image.getWidth() - (order - 1);
@@ -185,13 +185,21 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     checkCuda(cudaMalloc(&d_originalData, inputSize * sizeof(Pixel)));
     checkCuda(cudaMalloc(&d_pixels, outputSize * sizeof(Pixel)));
 
+    // Register to pinned memory
+    checkCuda(cudaHostRegister(originalData.data(),
+        inputSize * sizeof(Pixel),
+        cudaHostRegisterDefault));
+    checkCuda(cudaHostRegister(pixels.data(),
+        outputSize * sizeof(Pixel),
+        cudaHostRegisterDefault));
+
     // Copy inputs from host to device
+    checkCuda(cudaMemcpyToSymbol(dc_kernelWeights, kernelWeights.data(),
+        kernelSize * sizeof(float)));
+
     checkCuda(cudaMemcpy(d_originalData, originalData.data(),
             inputSize * sizeof(Pixel),
             cudaMemcpyHostToDevice));
-
-    checkCuda(cudaMemcpyToSymbol(dc_kernelWeights, kernelWeights.data(),
-        kernelSize * sizeof(float)));
 
     // Kernel configuration
     dim3 threadsPerBlock(BLOCK_SIZE_X, BLOCK_SIZE_Y);
@@ -218,6 +226,10 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     checkCuda(cudaMemcpy(pixels.data(), d_pixels,
             outputSize * sizeof(Pixel),
             cudaMemcpyDeviceToHost));
+
+    // Unregister from pinned memory
+    checkCuda(cudaHostUnregister(originalData.data()));
+    checkCuda(cudaHostUnregister(pixels.data()));
 
     // Free device memories
     checkCuda(cudaFree(d_originalData));

@@ -182,9 +182,9 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
 
     const unsigned int width = image.getWidth();
     const unsigned int height = image.getHeight();
-    const auto originalReds = image.getReds();
-    const auto originalGreens = image.getGreens();
-    const auto originalBlues = image.getBlues();
+    auto originalReds = image.getReds();
+    auto originalGreens = image.getGreens();
+    auto originalBlues = image.getBlues();
 
     const unsigned int outputHeight = height - (order - 1);
     const unsigned int outputWidth = width - (order - 1);
@@ -216,7 +216,33 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     checkCuda(cudaMalloc(&d_outputGreens, outputSize * sizeof(uint8_t)));
     checkCuda(cudaMalloc(&d_outputBlues, outputSize * sizeof(uint8_t)));
 
+    // Register to pinned memory
+    checkCuda(cudaHostRegister(originalReds.data(),
+        inputSize * sizeof(uint8_t),
+        cudaHostRegisterDefault));
+    checkCuda(cudaHostRegister(originalGreens.data(),
+        inputSize * sizeof(uint8_t),
+        cudaHostRegisterDefault));
+    checkCuda(cudaHostRegister(originalBlues.data(),
+        inputSize * sizeof(uint8_t),
+        cudaHostRegisterDefault));
+
+    checkCuda(cudaHostRegister(reds.data(),
+        outputSize * sizeof(uint8_t),
+        cudaHostRegisterDefault));
+    checkCuda(cudaHostRegister(greens.data(),
+        outputSize * sizeof(uint8_t),
+        cudaHostRegisterDefault));
+    checkCuda(cudaHostRegister(blues.data(),
+        outputSize * sizeof(uint8_t),
+        cudaHostRegisterDefault));
+
     // Copy inputs from host to device
+    if (kernelSize > MAX_KERNEL_ELEMENTS)
+        throw std::runtime_error("Kernel size exceeds constant memory capacity");
+    checkCuda(cudaMemcpyToSymbol(dc_kernelWeights, kernelWeights.data(),
+        kernelSize * sizeof(float)));
+
     checkCuda(cudaMemcpy(d_originalReds, originalReds.data(),
                inputSize * sizeof(uint8_t),
                cudaMemcpyHostToDevice));
@@ -226,11 +252,6 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     checkCuda(cudaMemcpy(d_originalBlues, originalBlues.data(),
                inputSize * sizeof(uint8_t),
                cudaMemcpyHostToDevice));
-
-    if (kernelSize > MAX_KERNEL_ELEMENTS)
-        throw std::runtime_error("Kernel size exceeds constant memory capacity");
-    checkCuda(cudaMemcpyToSymbol(dc_kernelWeights, kernelWeights.data(),
-        kernelSize * sizeof(float)));
 
     // Kernel configuration
     dim3 threadsPerBlock(BLOCK_SIZE_X, BLOCK_SIZE_Y);
@@ -264,6 +285,15 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     checkCuda(cudaMemcpy(blues.data(), d_outputBlues,
                outputSize * sizeof(uint8_t),
                cudaMemcpyDeviceToHost));
+
+    // Unregister from pinned memory
+    checkCuda(cudaHostUnregister(originalReds.data()));
+    checkCuda(cudaHostUnregister(originalGreens.data()));
+    checkCuda(cudaHostUnregister(originalBlues.data()));
+
+    checkCuda(cudaHostUnregister(reds.data()));
+    checkCuda(cudaHostUnregister(greens.data()));
+    checkCuda(cudaHostUnregister(blues.data()));
 
     // Free device memories
     checkCuda(cudaFree(d_originalReds));
