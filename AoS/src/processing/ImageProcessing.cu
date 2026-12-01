@@ -89,9 +89,12 @@ __global__ void convolutionKernel(
     float channelBlue = 0;
 
     for (unsigned int j = 0; j < order; j++) {
+        const unsigned int rowOffset = (y + j) * width + x;
+        const unsigned int kernelOffset = j * order;
+
         for (unsigned int i = 0; i < order; i++) {
-            Pixel originalPixel = d_originalData[(y + j) * width + (x + i)];
-            const float kernelWeight = d_kernelWeights[j * order + i];
+            Pixel originalPixel = d_originalData[rowOffset + i];
+            const float kernelWeight = d_kernelWeights[kernelOffset + i];
             channelRed += static_cast<float>(originalPixel.getR()) * kernelWeight;
             channelGreen += static_cast<float>(originalPixel.getG()) * kernelWeight;
             channelBlue += static_cast<float>(originalPixel.getB()) * kernelWeight;
