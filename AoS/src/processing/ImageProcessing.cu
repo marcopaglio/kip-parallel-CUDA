@@ -106,15 +106,15 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     const unsigned int height = image.getHeight();
     const auto originalData = image.getData();
 
-    const unsigned int outputHeight = image.getHeight() - (order - 1);
-    const unsigned int outputWidth = image.getWidth() - (order - 1);
+    const unsigned int outputWidth = width - (order - 1);
+    const unsigned int outputHeight = height - (order - 1);
 
     const size_t inputSize = width * height;
     const size_t outputSize = outputWidth * outputHeight;
     const size_t kernelSize = order * order;
 
     // Output host
-    std::vector<Pixel> pixels(outputWidth * outputHeight);
+    std::vector<Pixel> pixels(outputSize);
 
     // Device pointers
     Pixel *d_originalData = nullptr;

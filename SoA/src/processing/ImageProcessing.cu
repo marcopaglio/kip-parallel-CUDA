@@ -65,9 +65,11 @@ __global__ void convolutionKernel(
             const unsigned int srcY = baseY + destY;
 
             if (srcX < width && srcY < height) {
-                ds_redTile[dest] = d_originalReds[srcY * width + srcX];
-                ds_greenTile[dest] = d_originalGreens[srcY * width + srcX];
-                ds_blueTile[dest] = d_originalBlues[srcY * width + srcX];
+                const unsigned int pos = srcY * width + srcX;
+
+                ds_redTile[dest] = d_originalReds[pos];
+                ds_greenTile[dest] = d_originalGreens[pos];
+                ds_blueTile[dest] = d_originalBlues[pos];
             } else { // not used if image is extended before convolution
                 ds_redTile[dest] = 0;
                 ds_greenTile[dest] = 0;
@@ -119,8 +121,8 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     const auto originalGreens = image.getGreens();
     const auto originalBlues = image.getBlues();
 
-    const unsigned int outputHeight = height - (order - 1);
     const unsigned int outputWidth = width - (order - 1);
+    const unsigned int outputHeight = height - (order - 1);
 
     const size_t inputSize = width * height;
     const size_t outputSize = outputWidth * outputHeight;
