@@ -103,9 +103,10 @@ __global__ void convolutionKernel(
         }
     }
 
-    d_outputReds[y * outputWidth + x] = getChannelAsUint8(channelRed);
-    d_outputGreens[y * outputWidth + x] = getChannelAsUint8(channelGreen);
-    d_outputBlues[y * outputWidth + x] = getChannelAsUint8(channelBlue);
+    const unsigned int outputPos = y * outputWidth + x;
+    d_outputReds[outputPos] = getChannelAsUint8(channelRed);
+    d_outputGreens[outputPos] = getChannelAsUint8(channelGreen);
+    d_outputBlues[outputPos] = getChannelAsUint8(channelBlue);
 }
 
 std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Kernel &kernel) {
