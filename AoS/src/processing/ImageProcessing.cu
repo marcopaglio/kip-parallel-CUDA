@@ -121,16 +121,16 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     Pixel *d_pixels = nullptr;
     //float *d_kernelWeights = nullptr;
 
-    // GPU Memory Allocation
-    checkCuda(cudaMalloc(&d_originalData, inputSize * sizeof(Pixel)));
-    checkCuda(cudaMalloc(&d_pixels, outputSize * sizeof(Pixel)));
-    //checkCuda(cudaMalloc(&d_kernelWeights, kernelSize * sizeof(float)));
-
     // Copy into constant memory
     if (kernelSize > MAX_KERNEL_ELEMENTS)
         throw std::runtime_error("Kernel size exceeds constant memory capacity");
     checkCuda(cudaMemcpyToSymbol(dc_kernelWeights, kernelWeights.data(),
         kernelSize * sizeof(float)));
+
+    // GPU Memory Allocation
+    checkCuda(cudaMalloc(&d_originalData, inputSize * sizeof(Pixel)));
+    checkCuda(cudaMalloc(&d_pixels, outputSize * sizeof(Pixel)));
+    //checkCuda(cudaMalloc(&d_kernelWeights, kernelSize * sizeof(float)));
 
     // Copy inputs from host to device
     checkCuda(cudaMemcpy(d_originalData, originalData.data(),
