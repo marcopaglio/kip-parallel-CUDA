@@ -10,57 +10,13 @@
 #define MAX_VALUE 255
 
 #define BLOCK_SIZE_X 16
-#define BLOCK_SIZE_Y 16
-/*
- * ============================================================
- * CUDA BLOCK_SIZE
- * GPU: NVIDIA GeForce RTX 3050 Laptop GPU
- * SM count: 16
- * Max threads per SM: 1536 (48 warps)
- * Max threads per block: 1024
- * Warp size: 32
- * Max blocks per SM: 16
- *
- * Configurazioni testate:
- * - BLOCK_SIZE_X * BLOCK_SIZE_Y deve essere multiplo di WARP_SIZE = 32 e <= di MAX_THREAD_PER_BLOCK = 1024
- *
- * BLOCK_SIZE    THREADS/BLOCK   BLOCKS/SM   WARPS/SM   OCCUPANCY
- * ------------------------------------------------------------
- * 8x4               32             16         16        33.33%
- * 8x8               64             16         32        66.67%
- * 16x8             128             12         48       100.00%
- * 16x16            256              6         48       100.00%
- * 32x16            512              3         48       100.00%
- * 32x32           1024              1         32        66.67%
- *
- * RISULTATI
- * ------------------------------------------------------------
- *
- * AoS (Array of Structures):
- * - 8x4, 8x8 e 32x32: prestazioni inferiori.
- * - 16x8, 16x16 e 32x16: prestazioni migliori e molto simili.
- *
- * CONFIGURAZIONE SCELTA
- * ------------------------------------------------------------
- * BLOCK_SIZE_X = 16
- * BLOCK_SIZE_Y = 16
- *
- * Motivi della scelta:
- * - 256 thread per block.
- * - 6 block residenti per SM.
- * - 48 warp residenti per SM.
- * - Occupancy teorica del 100%.
- * - Buon compromesso tra dimensione dei block e occupazione
- *   degli SM.
- * - Prestazioni tra le migliori osservate.
- *
- * ============================================================
- */
+#define BLOCK_SIZE_Y 8
+#define NUM_THREADS (BLOCK_SIZE_X * BLOCK_SIZE_Y)
 
 #define MAX_KERNEL_SIZE 25
 #define MAX_KERNEL_ELEMENTS (MAX_KERNEL_SIZE * MAX_KERNEL_SIZE)
 
-__device__ __constant__ float dc_kernelWeights[MAX_KERNEL_ELEMENTS];
+__constant__ float dc_kernelWeights[MAX_KERNEL_ELEMENTS];
 
 inline void checkCuda(const cudaError_t error) {
     if (error != cudaSuccess)
@@ -79,12 +35,11 @@ __global__ void convolutionKernel(
         const Pixel* d_originalData, Pixel* d_pixels,
         //const float* d_kernelWeights,
         const unsigned int width, const unsigned int height,
-        const unsigned int outputWidth, const unsigned int outputHeight, const unsigned int order) {
+        const unsigned int outputWidth, const unsigned int outputHeight, const unsigned int order,
+        const unsigned int tileWidth, const unsigned int tileHeight) {
     // shared memory
-    extern __shared__ Pixel sharedTile[];
+    extern __shared__ Pixel ds_tile[];
 
-    const unsigned int tileWidth = BLOCK_SIZE_X + order - 1;
-    const unsigned int tileHeight = BLOCK_SIZE_Y + order - 1;
     const unsigned int tileElements = tileWidth * tileHeight;
 
     const unsigned int tx = threadIdx.x;
@@ -94,11 +49,10 @@ __global__ void convolutionKernel(
 
     // Loading tile
     const unsigned int threadId = ty * BLOCK_SIZE_X + tx;
-    const unsigned int threadCount = BLOCK_SIZE_X * BLOCK_SIZE_Y;
-    const unsigned int numBatches = (tileElements + threadCount - 1) / threadCount;
+    const unsigned int numBatches = (tileElements + NUM_THREADS - 1) / NUM_THREADS;
 
     for (unsigned int batch = 0; batch < numBatches; batch++) {
-        const unsigned int dest = threadId + batch * threadCount;
+        const unsigned int dest = threadId + batch * NUM_THREADS;
 
         if (dest < tileElements) {
             const unsigned int destX = dest % tileWidth;
@@ -107,9 +61,9 @@ __global__ void convolutionKernel(
             const unsigned int srcY = baseY + destY;
 
             if (srcX < width && srcY < height)
-                sharedTile[dest] = d_originalData[srcY * width + srcX];
+                ds_tile[dest] = d_originalData[srcY * width + srcX];
             else // not used if image is extended before convolution
-                sharedTile[dest] = Pixel{0, 0, 0};
+                ds_tile[dest] = Pixel{0, 0, 0};
         }
     }
 
@@ -127,9 +81,12 @@ __global__ void convolutionKernel(
     float channelBlue = 0;
 
     for (unsigned int j = 0; j < order; j++) {
+        const unsigned int tileRowOffset = (ty + j) * tileWidth + tx;
+        const unsigned int kernelOffset = j * order;
+
         for (unsigned int i = 0; i < order; i++) {
-            Pixel originalPixel = sharedTile[(ty + j) * tileWidth + (tx + i)];
-            const float kernelWeight = dc_kernelWeights[j * order + i];
+            Pixel originalPixel = ds_tile[tileRowOffset + i];
+            const float kernelWeight = dc_kernelWeights[kernelOffset + i];
             channelRed += static_cast<float>(originalPixel.getR()) * kernelWeight;
             channelGreen += static_cast<float>(originalPixel.getG()) * kernelWeight;
             channelBlue += static_cast<float>(originalPixel.getB()) * kernelWeight;
@@ -169,6 +126,12 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
     checkCuda(cudaMalloc(&d_pixels, outputSize * sizeof(Pixel)));
     //checkCuda(cudaMalloc(&d_kernelWeights, kernelSize * sizeof(float)));
 
+    // Copy into constant memory
+    if (kernelSize > MAX_KERNEL_ELEMENTS)
+        throw std::runtime_error("Kernel size exceeds constant memory capacity");
+    checkCuda(cudaMemcpyToSymbol(dc_kernelWeights, kernelWeights.data(),
+        kernelSize * sizeof(float)));
+
     // Copy inputs from host to device
     checkCuda(cudaMemcpy(d_originalData, originalData.data(),
             inputSize * sizeof(Pixel),
@@ -178,8 +141,6 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
             kernelSize * sizeof(float),
             cudaMemcpyHostToDevice));
     */
-    checkCuda(cudaMemcpyToSymbol(dc_kernelWeights, kernelWeights.data(),
-        kernelSize * sizeof(float)));
 
     // Kernel configuration
     dim3 threadsPerBlock(BLOCK_SIZE_X, BLOCK_SIZE_Y);
@@ -197,7 +158,8 @@ std::unique_ptr<Image> ImageProcessing::convolution(const Image &image, const Ke
         d_originalData, d_pixels,
         //d_kernelWeights,
         width, height,
-        outputWidth, outputHeight, order
+        outputWidth, outputHeight, order,
+        tileWidth, tileHeight
     );
 
     checkCuda(cudaGetLastError());              // check launch errors
